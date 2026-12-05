@@ -314,7 +314,7 @@
 <header id="topbar">
   <div class="brand">
     <h1>🎓 研究生模拟选课系统</h1>
-    <div class="sub">中国科学院大学 · 2026 秋季学期 · v0.0.3rc5 课程库:20260904</div>
+    <div class="sub">中国科学院大学 · 2026 秋季学期 · v0.0.3rc6 课程库:20260904</div>
   </div>
   <div class="profile">
     <label>学生类别
@@ -1871,7 +1871,7 @@ if (typeof window !== 'undefined') { window.COURSE_DATA = COURSE_DATA; window.SE
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
 <script>
-/* 选课系统课程详情链接（解析 termSchedule2026_2027_1.html，共 2077 门；完整 URL https://xkcts.ucas.ac.cn:8443/course/courseplan|time/<id>）*/
+/* 选课系统课程详情链接（解析 termSchedule2026_2027_1.html，共 2077 门；完整 URL https://jwxk.ucas.ac.cn/course/courseplan|time/<id>）*/
 (function () {
   var LINKS = {
     '180080025200M3001H': '/course/courseplan/314374',
@@ -3963,7 +3963,7 @@ if (typeof window !== 'undefined') { window.COURSE_DATA = COURSE_DATA; window.SE
   "use strict";
   var CORE = window.CORE;
 var COURSE_LINKS = (typeof window !== "undefined" && window.COURSE_LINKS) || {};
-  var LINK_BASE = "https://xkcts.ucas.ac.cn:8443";
+  var LINK_BASE = "https://jwxk.ucas.ac.cn"; // 选课系统前缀（2026-12 起迁移至 jwxk，路径 /course/... 不变）
   // 通用版开关：window.__NO_RECO__=true 时去除研究方向推荐（推荐页/智能生成/推荐标记）
   var NO_RECO = !!(typeof window !== "undefined" && window.__NO_RECO__);
   var DATA = CORE.DATA;
