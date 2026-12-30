@@ -339,7 +339,7 @@
 <header id="topbar">
   <div class="brand">
     <h1>🎓 研究生模拟选课系统</h1>
-    <div class="sub">中国科学院大学 v0.0.8 课程库:20261231</div>
+    <div class="sub">中国科学院大学 v0.0.9 课程库:20261231</div>
   </div>
   <div class="profile">
     <label>学生类别
@@ -933,7 +933,12 @@ if (typeof window !== "undefined" && window !== g) { window.SEMESTER_META = payl
     // 这样可以避免：直博只选 1 个博士英语模块却因其他课学分高而误判满足、或英语/工程伦理重复计分。
     prof.pubreqList.forEach(function (type) {
       var need = PUBREQ_CREDIT[type] || 0;
-      if (satisfactions[type]) { pubreqCredit += need; return; }
+      if (satisfactions[type]) {
+        pubreqCredit += need;
+        // 慕课学习/免修免考同样计入总学分；同类型已实际选课的只补足差额，避免重复计分
+        totalCredit += Math.max(0, need - (pubreqActual[type] || 0));
+        return;
+      }
       pubreqCredit += Math.min(pubreqActual[type] || 0, need);
     });
 
