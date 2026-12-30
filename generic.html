@@ -339,7 +339,7 @@
 <header id="topbar">
   <div class="brand">
     <h1>🎓 研究生模拟选课系统</h1>
-    <div class="sub">中国科学院大学 v0.0.7 课程库:20261230</div>
+    <div class="sub">中国科学院大学 v0.0.8 课程库:20261231</div>
   </div>
   <div class="profile">
     <label>学生类别
@@ -457,7 +457,7 @@
   </section>
 </main>
 
-<footer>数据来源：2026_fall_schedule.xlsx · course_guide_2026.pptx｜ 通用版（无研究方向推荐）· 本系统为选课模拟工具，非官方选课入口；规则以教务部最新通知与本人培养方案为准。</footer>
+<footer>本系统为选课模拟工具，非官方选课入口；规则以教务部最新通知与本人培养方案为准。</footer>
 
 <div id="toast" class="toast"></div>
 
@@ -7370,6 +7370,59 @@ function pickClass(gid, id) {
     renderLibrary();
   }
 
+  function splitDayPeriod(time) {
+    var m = /^([^（(]+)[（(]([^）)]*)[）)]$/.exec(String(time || "").trim());
+    if (!m) return null;
+    return { day: m[1], periods: m[2] };
+  }
+  function compactTimeEntries(entries) {
+    // 统一压缩：同一周次下按星期合并节次，周次只在组尾出现一次
+    var s = {}, uniq = [];
+    entries.forEach(function (e) {
+      if (!e || !e.time) return;
+      var wk = e.week || "";
+      var k = e.time + "\u0001" + wk;
+      if (s[k]) return;
+      s[k] = true;
+      uniq.push({ time: e.time, week: wk });
+    });
+    if (!uniq.length) return "";
+    var parsed = [];
+    for (var i = 0; i < uniq.length; i++) {
+      var p = splitDayPeriod(uniq[i].time);
+      if (!p) {
+        return uniq.map(function (e) {
+          return e.time + (e.week ? "（" + e.week + "）" : "");
+        }).join("；");
+      }
+      parsed.push({ day: p.day, periods: p.periods, week: uniq[i].week });
+    }
+    var weekOrder = [], weekMap = {};
+    parsed.forEach(function (p) {
+      var wk = p.week;
+      var bucket = weekMap[wk];
+      if (!bucket) {
+        bucket = weekMap[wk] = { dayOrder: [], days: {} };
+        weekOrder.push(wk);
+      }
+      var d = bucket.days[p.day];
+      if (!d) {
+        d = bucket.days[p.day] = { periodOrder: [], seen: {} };
+        bucket.dayOrder.push(p.day);
+      }
+      if (!d.seen[p.periods]) {
+        d.seen[p.periods] = true;
+        d.periodOrder.push(p.periods);
+      }
+    });
+    return weekOrder.map(function (wk) {
+      var bucket = weekMap[wk];
+      var dayText = bucket.dayOrder.map(function (day) {
+        return day + "(" + bucket.days[day].periodOrder.join("、") + ")";
+      }).join("、");
+      return dayText + (wk ? "（" + wk + "）" : "");
+    }).join("；");
+  }
   function uniqueTimes(instances) {
     var s = {};
     instances.forEach(function (i) { s[i.time] = true; });
@@ -7384,17 +7437,18 @@ function pickClass(gid, id) {
     return (c._utsI = uniqueSlotStrs([c]));
   }
   function uniqueSlotStrs(instances) {
-    // 节次（开课周），覆盖多时段
-    var s = {};
+    // 节次（开课周），覆盖多时段，并按周次压缩重复的星期/节次
+    var entries = [];
     instances.forEach(function (i) {
+      if (!i) return;
       var slots = i.slots || [];
       if (slots.length) {
-        slots.forEach(function (sl) { if (sl.time) s[sl.time + (sl.week ? "（" + sl.week + "）" : "")] = true; });
+        slots.forEach(function (sl) { if (sl && sl.time) entries.push({ time: sl.time, week: sl.week || "" }); });
       } else if (i.time) {
-        s[i.time + (i.week ? "（" + i.week + "）" : "")] = true;
+        entries.push({ time: i.time, week: i.week || "" });
       }
     });
-    return Object.keys(s).join("；");
+    return compactTimeEntries(entries);
   }
 
   
