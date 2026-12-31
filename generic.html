@@ -339,7 +339,7 @@
 <header id="topbar">
   <div class="brand">
     <h1>🎓 研究生模拟选课系统</h1>
-    <div class="sub">中国科学院大学 v0.0.10 课程库:20261231</div>
+    <div class="sub">中国科学院大学 v0.0.11 课程库:20261231</div>
   </div>
   <div class="profile">
     <label>学生类别
@@ -367,7 +367,7 @@
     </label>
     <label>硕士英语
       <select id="profEngA" title="硕士学位英语满足方式（免修免考/慕课学习 直接计 3 学分）">
-        <option value="">课程学习</option>
+        <option value="">课程学习（英语A）</option>
         <option value="慕课学习">慕课学习</option>
         <option value="免修免考">免修免考</option>
       </select>
@@ -377,7 +377,7 @@
     </label>
     <label>博士英语
       <select id="profEngB" title="博士学位英语满足方式（免修免考 直接计 2 学分，直博填写）">
-        <option value="">课程学习</option>
+        <option value="">课程学习（英语B）</option>
         <option value="免修免考">免修免考</option>
       </select>
     </label>
@@ -9727,12 +9727,30 @@ function updateComboLabel(c) {
   /* ---------------- 关闭网页自动退出（服务模式） ----------------
  * 本地服务（exe / Node）下：心跳 /api/ping 维持存活；
  * 页面关闭(pagehide)或隐藏时发 /api/bye 通知服务端，超时后服务端自行退出。
- * 纯静态站点（GitHub Pages 等）自动识别后不启用；单文件版直接标记 __STATIC_MODE__。
+ * 纯静态站点（GitHub Pages 等）自动识别后不启用心跳/服务退出；仍提供「退出应用」按钮，
+ * 但它只能尝试 window.close()，普通手动打开的标签页通常会被浏览器拦截，届时长屏提示手动关闭。
  */
+  function addExitButton(localServer) {
+    try {
+      var actions = document.querySelector && document.querySelector(".actions");
+      if (!actions) return;
+      var btn = document.createElement("button");
+      btn.textContent = "退出应用";
+      btn.title = localServer ? "关闭本服务进程" : "尝试关闭当前标签页；浏览器可能要求手动关闭";
+      btn.style.cssText = "background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.4);";
+      if (localServer) btn.onclick = exitApp; // 复用完整退出流程（请求退出 + 关标签 + 关不掉切整屏退出态）
+      else btn.onclick = function () { exitApp({ staticPage: true }); };
+      actions.appendChild(btn);
+    } catch (e) {}
+  }
   function setupAutoExit() {
-    if (typeof location === "undefined" || !/^https?:/i.test(location.protocol)) return;
+    if (typeof location === "undefined") return;
+    if (!/^https?:/i.test(location.protocol)) {
+      if (location.protocol === "file:") addExitButton(false);
+      return;
+    }
     detectServerMode().then(function (ok) {
-      if (!ok) return;
+      if (!ok) { addExitButton(false); return; }
       function ping() { try { fetch("/api/ping", { method: "GET", keepalive: true, cache: "no-store" }); } catch (e) {} }
       function bye() {
         try {
@@ -9744,18 +9762,7 @@ function updateComboLabel(c) {
       setInterval(ping, 10000);                       // 存活心跳
       document.addEventListener("visibilitychange", function () { ping(); }); // 隐藏/恢复均刷新
       window.addEventListener("pagehide", bye);        // 关闭页面即时通知退出
-      // 页内「退出应用」按钮（仅本地服务模式）
-      try {
-        var actions = document.querySelector && document.querySelector(".actions");
-        if (actions) {
-          var btn = document.createElement("button");
-          btn.textContent = "退出应用";
-          btn.title = "关闭本服务进程";
-          btn.style.cssText = "background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.4);";
-          btn.onclick = exitApp; // 复用完整退出流程（请求退出 + 关标签 + 关不掉切整屏退出态）
-          actions.appendChild(btn);
-        }
-      } catch (e) {}
+      addExitButton(true);
     });
   }
 
@@ -10104,10 +10111,11 @@ function updateComboLabel(c) {
   function delCookie(name) {
     try { document.cookie = name + "=; max-age=0; path=/"; } catch (e) {}
   }
-  function exitApp() {
+  function exitApp(opts) {
+    var staticPage = !!(opts && opts.staticPage);
     // 服务模式：请求服务端退出进程
     try {
-      if (/^https?:/i.test(location.protocol)) fetch("/api/bye", { keepalive: true });
+      if (!staticPage && /^https?:/i.test(location.protocol)) fetch("/api/bye", { keepalive: true });
     } catch (e) {}
     // 注：浏览器禁止网页跳转 edge://newtab / chrome://newtab 等内部地址（Not allowed to load local resource），
     // 故采用「自开窗口技巧 + close」多路尝试关闭；关不掉则切整屏退出态（无报错、无空白页亲手关闭即可）
@@ -10128,8 +10136,9 @@ function updateComboLabel(c) {
         document.title = "已退出 · 请关闭本标签页";
         var body = document.body || (document.documentElement && document.documentElement);
         if (body) {
+          var exitTitle = staticPage ? "已退出应用" : "已按用户协议退出";
           body.innerHTML = '<div style="height:100vh;box-sizing:border-box;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;background:#0f172a;color:#cbd5e1;text-align:center;font:15px/1.9 sans-serif;padding:24px;">'
-            + '<div style="width:100%;font-size:19px;font-weight:600;color:#f8fafc;">已按用户协议退出</div>'
+            + '<div style="width:100%;font-size:19px;font-weight:600;color:#f8fafc;">' + exitTitle + '</div>'
             + '<div style="width:100%;margin-top:8px;">请手动关闭本标签页</div>'
             + '<div style="width:100%;font-size:12px;color:#64748b;margin-top:12px;">浏览器安全限制：脚本无法自动关闭普通标签/跳转内部页；<br>由链接打开的页面可自动关闭并回到「新建标签页」。</div>'
             + '</div>';
