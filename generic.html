@@ -15,7 +15,7 @@
   header#topbar { background: linear-gradient(120deg,#1e3a8a,#2563eb); color:#fff; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; position: sticky; top: 0; z-index: 50; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
   header#topbar h1 { margin: 0; font-size: 18px; }
   header#topbar .sub { font-size: 12px; opacity: .85; margin-top: 2px; }
-  .profile { display: flex; gap: 10px; align-items: center; margin-left: auto; }
+  .profile { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-left: auto; }
   .profile label { font-size: 12px; }
   .profile select { padding: 5px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.5); background:#fff; color:#1f2937; font-size: 13px; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -339,7 +339,7 @@
 <header id="topbar">
   <div class="brand">
     <h1>🎓 研究生模拟选课系统</h1>
-    <div class="sub">中国科学院大学 v0.0.9 课程库:20261231</div>
+    <div class="sub">中国科学院大学 v0.0.10 课程库:20261231</div>
   </div>
   <div class="profile">
     <label>学生类别
@@ -371,6 +371,9 @@
         <option value="慕课学习">慕课学习</option>
         <option value="免修免考">免修免考</option>
       </select>
+    </label>
+    <label id="moocSemLabel" style="display:none">慕课学期
+      <select id="moocSem" title="硕士学位英语（慕课学习）所属学期，3 学分计入该学期选课学分"></select>
     </label>
     <label>博士英语
       <select id="profEngB" title="博士学位英语满足方式（免修免考 直接计 2 学分，直博填写）">
@@ -869,6 +872,7 @@ if (typeof window !== "undefined" && window !== g) { window.SEMESTER_META = payl
 
     var PUBREQ_CREDIT = PUBREQ_NEED;
     var satParts = [];
+    var satCreditBySem = {};
 
     selected.forEach(function (s) {
       var c = s.course, cr = c.credit || 0;
@@ -936,7 +940,13 @@ if (typeof window !== "undefined" && window !== g) { window.SEMESTER_META = payl
       if (satisfactions[type]) {
         pubreqCredit += need;
         // 慕课学习/免修免考同样计入总学分；同类型已实际选课的只补足差额，避免重复计分
-        totalCredit += Math.max(0, need - (pubreqActual[type] || 0));
+        var satAdd = Math.max(0, need - (pubreqActual[type] || 0));
+        totalCredit += satAdd;
+        // 硕士英语慕课学习按用户选择的秋季/春季计入该学期选课学分
+        if (type === "硕士英语" && satisfactions[type] === "慕课学习"
+            && /^\d{4}[春秋]$/.test(String(opts.moocSem || ""))) {
+          satCreditBySem[opts.moocSem] = (satCreditBySem[opts.moocSem] || 0) + satAdd;
+        }
         return;
       }
       pubreqCredit += Math.min(pubreqActual[type] || 0, need);
@@ -965,6 +975,9 @@ if (typeof window !== "undefined" && window !== g) { window.SEMESTER_META = payl
       var c = s.course, sk = c.semester || "2026秋";
       if (c.cat === "lecture") return;
       semCredit[sk] = (semCredit[sk] || 0) + (c.credit || 0);
+    });
+    Object.keys(satCreditBySem).forEach(function (sem) {
+      semCredit[sem] = (semCredit[sem] || 0) + satCreditBySem[sem];
     });
     var fallCredit = semCredit["2026秋"] || 0;
     checks.push({
@@ -1756,7 +1769,7 @@ if (typeof window !== "undefined" && window !== g) { window.SEMESTER_META = payl
         });
       })();
       var res = checkRules(chosen, profileType, {
-        discSel: discSel, satisfactions: satisfaction, includeOtherDiscDegree: false
+        discSel: discSel, satisfactions: satisfaction, includeOtherDiscDegree: false, moocSem: opts.moocSem || ""
       });
       return { profile: profileType, items: chosen, check: res, degreeCredit: degreeCredit() };
     }
@@ -6531,6 +6544,7 @@ var COURSE_LINKS = (typeof window !== "undefined" && window.COURSE_LINKS) || {};
     noConfirm: false,          // 退课免确认（默认关闭）
 
     satisfactions: {},         // 公共必修英语满足方式：{"硕士英语":"慕课学习"|"免修免考", ...}
+    moocSem: "",               // 硕士英语（慕课学习）所属学期：2026秋/2027春
     freePeriods: {},           // 空课时段：{ day: {am:true, pm:true, evening:true} }
     selFloat: { on: false, mode: "off", pending: false, pipW: null, pipH: null }, // 「我的选课单」画中画小窗：mode=off|pip；pending=刷新后待恢复；pipW/pipH=用户手动调整的尺寸
     selOrderCustom: false      // 选课单自定义排序（悬浮窗拖动排序后为 true，保持用户拖出的顺序）
@@ -6605,6 +6619,7 @@ var SEL_KEY = "course_sim_selected_v1";
     try {
       localStorage.setItem(PROFILE_KEY, JSON.stringify({
         satisfactions: state.satisfactions || {},
+        moocSem: state.moocSem || "",
         campus: state.campus || "",
         includeOtherDiscDegree: state.includeOtherDiscDegree,
         semLabels: state.semLabels || {},
@@ -6662,7 +6677,7 @@ var SEL_KEY = "course_sim_selected_v1";
       }
       var payload = JSON.stringify({
         selected: (state.selected || []).map(function (s) { return { id: s.course.id, code: s.course.code || "", semester: s.course.semester || "", degree: !!s.degree }; }),
-        profile: { satisfactions: state.satisfactions || {}, campus: state.campus || "" },
+        profile: { satisfactions: state.satisfactions || {}, moocSem: state.moocSem || "", campus: state.campus || "" },
         freePeriods: state.freePeriods || {}
       });
       if (payload === lastStateJson) return; // 未变化不重复推送
@@ -6691,6 +6706,7 @@ var SEL_KEY = "course_sim_selected_v1";
             state.selected = out;
             if (o.profile) {
               if (o.profile.satisfactions) state.satisfactions = o.profile.satisfactions;
+              if (o.profile.moocSem != null) state.moocSem = o.profile.moocSem || "";
               if (o.profile.campus) state.campus = o.profile.campus || "";
             }
             if (o.freePeriods) state.freePeriods = o.freePeriods;
@@ -6709,11 +6725,51 @@ var SEL_KEY = "course_sim_selected_v1";
       var o = JSON.parse(raw);
       if (o && typeof o === "object") {
         state.satisfactions = o.satisfactions || {};
+        state.moocSem = o.moocSem || "";
         state.campus = o.campus || "";
         state.includeOtherDiscDegree = o.includeOtherDiscDegree === true; // 保存值缺失/非 true → 默认不纳入（不勾选）
         state.semLabels = o.semLabels || {};
         state.homeOnlyMap = o.homeOnlyMap || {};
       }
+    } catch (e) {}
+  }
+  function moocSemesterOptions() {
+    var opts = [];
+    (CORE.SEM_META || []).forEach(function (m) {
+      if (m && m.key && /[春秋]$/.test(String(m.key))) opts.push(m);
+    });
+    if (!opts.length) {
+      opts = [{ key: "2026秋" }, { key: "2027春" }];
+    }
+    return opts;
+  }
+  function moocSemesterDefault() {
+    var opts = moocSemesterOptions();
+    var cur = currentSemester();
+    for (var i = 0; i < opts.length; i++) {
+      if (opts[i].key === cur) return cur;
+    }
+    return opts[0] ? opts[0].key : "2026秋";
+  }
+  function syncMoocSemesterSelect() {
+    try {
+      var label = document.getElementById("moocSemLabel");
+      var sel = document.getElementById("moocSem");
+      if (!label || !sel) return;
+      if (!(state.satisfactions && state.satisfactions["硕士英语"] === "慕课学习")) {
+        label.style.display = "none";
+        return;
+      }
+      var opts = moocSemesterOptions();
+      var html = "", valid = false;
+      for (var i = 0; i < opts.length; i++) {
+        html += '<option value="' + esc(opts[i].key) + '">' + esc(semLabel(opts[i].key)) + "</option>";
+        if (opts[i].key === state.moocSem) valid = true;
+      }
+      sel.innerHTML = html;
+      if (!valid) state.moocSem = moocSemesterDefault();
+      sel.value = state.moocSem;
+      label.style.display = "";
     } catch (e) {}
   }
   function syncProfileSelects() {
@@ -6727,6 +6783,7 @@ var SEL_KEY = "course_sim_selected_v1";
       if (b) b.value = (state.satisfactions && state.satisfactions["博士英语"]) || "";
       var inc = document.getElementById("includeOtherDiscDegree");
       if (inc) inc.checked = !!state.includeOtherDiscDegree;
+      syncMoocSemesterSelect();
     } catch (e) {}
   }
   // 刷新/重开后恢复上次的视图状态（学期、周次、筛选、当前页签、学生类别/一级学科）
@@ -8083,7 +8140,7 @@ function pickClass(gid, id) {
   function renderChecks() {
     var dselV = "";
     try { dselV = document.getElementById("discSel").value || ""; } catch (e) {}
-    var res = CORE.checkRules(state.selected, state.profileType, { freePeriods: freeBlocksForRules(), satisfactions: state.satisfactions || {}, includeOtherDiscDegree: state.includeOtherDiscDegree, discSel: dselV, backup: state.backup || {} });
+    var res = CORE.checkRules(state.selected, state.profileType, { freePeriods: freeBlocksForRules(), satisfactions: state.satisfactions || {}, moocSem: state.moocSem || "", includeOtherDiscDegree: state.includeOtherDiscDegree, discSel: dselV, backup: state.backup || {} });
     var chips = document.getElementById("chips");
     // 专业选修总学分 = 专业类属性课程（核心/学科核心/专业核心/专业课/研讨/实验/实践/讲座，
     // 含非本一级学科）中未标学位课的学分合计
@@ -9180,6 +9237,7 @@ function conflictOnlyAtCell(c, day, period, selected) {
 
   /* ---------------- 刷新 ---------------- */
   function refresh() {
+    syncMoocSemesterSelect();
     saveSelection();
     saveProfile();
     saveViewState();
@@ -9225,6 +9283,14 @@ function conflictOnlyAtCell(c, day, period, selected) {
         if (state.tab === "reco") renderRecommend();
       });
     });
+    var moocSemSel = document.getElementById("moocSem");
+    if (moocSemSel) {
+      moocSemSel.addEventListener("change", function (e) {
+        state.moocSem = e.target.value || "";
+        refresh();
+        if (state.tab === "reco") renderRecommend();
+      });
+    }
     document.getElementById("includeOtherDiscDegree").addEventListener("change", function (e) {
       state.includeOtherDiscDegree = e.target.checked;
       renderChecks(); // 规则校验联动
@@ -9306,7 +9372,7 @@ function conflictOnlyAtCell(c, day, period, selected) {
     document.getElementById("btnAutoPlan").addEventListener("click", function () {
       var plan = CORE.buildAutoPlan(state.profileType, {
         campus: state.campus || undefined, semester: state.ttSem, singleSemester: true,
-        discSel: currentDiscSel(), satisfactions: state.satisfactions || {}
+        discSel: currentDiscSel(), satisfactions: state.satisfactions || {}, moocSem: state.moocSem || ""
       });
       loadPlanItems(plan.items);
       document.getElementById("tab-reco").scrollIntoView({ behavior: "smooth", block: "start" });
